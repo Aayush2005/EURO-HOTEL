@@ -3,7 +3,7 @@
 import React, { useState, useCallback } from 'react';
 import {
   CheckCircle, XCircle, Zap, AlertTriangle, ChevronDown, ChevronUp,
-  Users, Phone, Mail, Calendar, BedDouble, Clock,
+  Users, Phone, Mail, Calendar, BedDouble, Clock, LogIn, LogOut, UserX,
 } from 'lucide-react';
 
 export interface Booking {
@@ -94,10 +94,13 @@ export default function BookingsTable({ bookings, onRefresh }: Props) {
   const setLoading = (key: string, val: boolean) =>
     setLoadingActions((prev) => ({ ...prev, [key]: val }));
 
-  async function doAction(key: string, url: string, successMsg: string) {
+  async function doAction(key: string, url: string, successMsg: string, body?: object) {
     setLoading(key, true);
     try {
-      const res = await fetch(url, { method: 'POST' });
+      const res = await fetch(url, {
+        method: 'POST',
+        ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
+      });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         toast(successMsg);
@@ -164,6 +167,9 @@ export default function BookingsTable({ bookings, onRefresh }: Props) {
               const cancelKey = `cancel-${b.id}`;
               const rejectKey = `reject-${b.id}`;
               const allocKey = `alloc-${b.id}`;
+              const statusKey = `status-${b.id}`;
+              const setStatus = (status: string, msg: string) =>
+                doAction(statusKey, `/api/bookings/${b.id}/status`, msg, { status });
               const hasCancelReq = !!b.cancellation_requested_at && b.booking_status !== 'cancelled';
               const fullyAllocated = b.allocated_rooms >= b.total_rooms;
 
@@ -303,6 +309,41 @@ export default function BookingsTable({ bookings, onRefresh }: Props) {
                           {loadingActions[allocKey] ? 'Allocating…' : 'Auto-allocate'}
                         </button>
                       )}
+                      <div className="flex flex-col gap-1.5">
+                        {b.booking_status === 'confirmed' && fullyAllocated && (
+                          <button
+                            className="btn-action bg-blue-500 text-white hover:bg-blue-600 text-[11px] px-2 py-1"
+                            disabled={loadingActions[statusKey]}
+                            onClick={() => setStatus('checked_in', `${b.guest_name} checked in`)}
+                          >
+                            <LogIn size={11} />
+                            Check in
+                          </button>
+                        )}
+                        {b.booking_status === 'confirmed' && (
+                          <button
+                            className="btn-action bg-slate-200 text-slate-700 hover:bg-slate-300 text-[11px] px-2 py-1"
+                            disabled={loadingActions[statusKey]}
+                            onClick={() =>
+                              confirm(`Mark ${b.booking_reference} as a no-show? This frees its rooms.`) &&
+                              setStatus('no_show', `${b.booking_reference} marked no-show`)
+                            }
+                          >
+                            <UserX size={11} />
+                            No-show
+                          </button>
+                        )}
+                        {b.booking_status === 'checked_in' && (
+                          <button
+                            className="btn-action bg-purple-500 text-white hover:bg-purple-600 text-[11px] px-2 py-1"
+                            disabled={loadingActions[statusKey]}
+                            onClick={() => setStatus('checked_out', `${b.guest_name} checked out`)}
+                          >
+                            <LogOut size={11} />
+                            Check out
+                          </button>
+                        )}
+                      </div>
                     </td>
 
                     {/* Expand toggle */}

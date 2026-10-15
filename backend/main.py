@@ -15,6 +15,8 @@ from app.routes.bookings import router as bookings_router
 from app.routes.forms import router as forms_router
 from app.routes.payments import router as payments_router
 from app.routes.admin_bookings import router as admin_bookings_router
+from app.routes.admin_rooms import router as admin_rooms_router
+from app.routes.admin_enquiries import router as admin_enquiries_router
 from app.routes.menu import admin_router as admin_menu_router
 from app.routes.menu import router as menu_router
 from app.config import settings
@@ -64,6 +66,8 @@ app.include_router(rooms_router)
 app.include_router(bookings_router)
 app.include_router(payments_router)
 app.include_router(admin_bookings_router)
+app.include_router(admin_rooms_router)
+app.include_router(admin_enquiries_router)
 app.include_router(menu_router)
 app.include_router(admin_menu_router)
 app.include_router(forms_router)

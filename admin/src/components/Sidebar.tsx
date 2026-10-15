@@ -2,9 +2,9 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { LayoutDashboard, LogOut, Hotel, UtensilsCrossed } from 'lucide-react';
+import { LayoutDashboard, LogOut, Hotel, UtensilsCrossed, Inbox } from 'lucide-react';
 
-export default function Sidebar({ active = 'bookings' }: { active?: 'bookings' | 'menu' }) {
+export default function Sidebar({ active = 'bookings' }: { active?: 'bookings' | 'menu' | 'rooms' | 'enquiries' }) {
   const router = useRouter();
 
   async function handleSignOut() {
@@ -35,7 +35,8 @@ export default function Sidebar({ active = 'bookings' }: { active?: 'bookings' |
         <div className="text-white/30 text-xs font-semibold tracking-widest px-3 mb-3 uppercase">Main</div>
         <NavItem icon={<LayoutDashboard size={16} />} label="Bookings" href="/dashboard" active={active === 'bookings'} />
         <NavItem icon={<UtensilsCrossed size={16} />} label="Menu" href="/dashboard/menu" active={active === 'menu'} />
-        <NavItem icon={<Hotel size={16} />} label="Hotel" disabled />
+        <NavItem icon={<Hotel size={16} />} label="Rooms" href="/dashboard/rooms" active={active === 'rooms'} />
+        <NavItem icon={<Inbox size={16} />} label="Enquiries" href="/dashboard/enquiries" active={active === 'enquiries'} />
       </nav>
 
       {/* Footer */}

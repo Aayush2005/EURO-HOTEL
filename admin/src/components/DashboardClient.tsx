@@ -9,6 +9,7 @@ const FILTERS = [
   { key: 'all',                label: 'All' },
   { key: 'pending',            label: 'Pending' },
   { key: 'confirmed',          label: 'Confirmed' },
+  { key: 'checked_in',         label: 'In House' },
   { key: 'cancellation_req',   label: 'Cancel Requests' },
   { key: 'cancelled',          label: 'Cancelled' },
 ];

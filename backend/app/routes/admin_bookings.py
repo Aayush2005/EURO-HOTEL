@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from asyncpg import Connection
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel
 
 from app.auth.dependencies import require_roles
 from app.config import settings
@@ -181,3 +182,56 @@ async def reject_cancellation(
         booking_id, now,
     )
     return {"status": "rejected"}
+
+
+# Front-desk lifecycle: which status each action may move a booking *from*.
+_STATUS_FROM = {
+    "checked_in": "confirmed",
+    "no_show": "confirmed",
+    "checked_out": "checked_in",
+}
+
+
+class BookingStatusUpdate(BaseModel):
+    status: Literal["checked_in", "checked_out", "no_show"]
+
+
+@router.post("/{booking_id}/status")
+async def update_booking_status(
+    booking_id: int,
+    payload: BookingStatusUpdate,
+    _admin: dict[str, Any] = Depends(require_roles(["admin", "manager", "receptionist"])),
+    connection: Connection = Depends(get_db),
+) -> dict:
+    # Single conditional UPDATE: the transition guard and the write are atomic,
+    # so two staff clicking at once can't double-apply.
+    row = await connection.fetchrow(
+        """
+        UPDATE hotel.bookings b
+        SET booking_status = $2::text, updated_at = now()
+        WHERE b.id = $1
+          AND b.booking_status = $3::text
+          -- check-in needs every room assigned, otherwise there's nowhere to put the guest
+          AND ($2::text <> 'checked_in' OR NOT EXISTS (
+              SELECT 1 FROM hotel.booking_rooms br
+              WHERE br.booking_id = b.id AND br.room_id IS NULL
+          ))
+        RETURNING b.id, b.booking_status
+        """,
+        booking_id,
+        payload.status,
+        _STATUS_FROM[payload.status],
+    )
+    if row is None:
+        current = await connection.fetchval(
+            "SELECT booking_status FROM hotel.bookings WHERE id = $1", booking_id
+        )
+        if current is None:
+            raise HTTPException(status_code=404, detail="Booking not found")
+        if current == _STATUS_FROM[payload.status] and payload.status == "checked_in":
+            raise HTTPException(status_code=409, detail="Allocate rooms before checking in")
+        raise HTTPException(
+            status_code=409,
+            detail=f"Can't mark a {current.replace('_', ' ')} booking as {payload.status.replace('_', ' ')}",
+        )
+    return dict(row)
