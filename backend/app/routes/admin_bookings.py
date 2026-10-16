@@ -12,7 +12,7 @@ from app.auth.dependencies import require_roles
 from app.config import settings
 from app.db import get_db
 from app.email import send_cancellation_approved_email
-from app.whatsapp import fire
+from app.whatsapp import fire, notify_cancellation
 from app.schemas.booking import AssignRoomRequest, ManualBookingRequest, ReassignRoomRequest
 from app.services.allocation_engine import AllocationEngine
 from app.services.booking_engine import BookingEngine
@@ -129,7 +129,7 @@ async def approve_cancellation(
     row = await connection.fetchrow(
         """
         SELECT id, booking_status, cancellation_requested_at,
-               guest_name, guest_email, booking_reference,
+               guest_name, guest_email, guest_phone, booking_reference,
                check_in::text, check_out::text
         FROM hotel.bookings WHERE id = $1
         """,
@@ -148,6 +148,13 @@ async def approve_cancellation(
 
     fire(send_cancellation_approved_email(
         to_email=row["guest_email"],
+        guest_name=row["guest_name"],
+        booking_reference=row["booking_reference"],
+        check_in=row["check_in"],
+        check_out=row["check_out"],
+    ))
+    fire(notify_cancellation(
+        guest_phone=row["guest_phone"],
         guest_name=row["guest_name"],
         booking_reference=row["booking_reference"],
         check_in=row["check_in"],

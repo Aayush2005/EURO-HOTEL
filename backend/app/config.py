@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     wa_tpl_table_guest: str = Field(default="", alias="WA_TPL_TABLE_GUEST")
     wa_tpl_table_staff: str = Field(default="", alias="WA_TPL_TABLE_STAFF")
     wa_tpl_contact_staff: str = Field(default="", alias="WA_TPL_CONTACT_STAFF")
+    wa_tpl_cancellation: str = Field(default="", alias="WA_TPL_CANCELLATION")
 
     environment: str = Field(default="development", alias="ENVIRONMENT")
     debug: bool = Field(default=False, alias="DEBUG")

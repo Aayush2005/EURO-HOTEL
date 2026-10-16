@@ -68,7 +68,7 @@ def _mask(number: str) -> str:
     return f"{number[:3]}…{number[-4:]}" if len(number) > 7 else "…"
 
 
-async def send_template(to: str | None, template: str, params: list[str]) -> bool:
+async def send_template(to: str | None, template: str, params: list[str] | dict[str, str]) -> bool:
     """`template` is "name" or "name:lang" — approved templates differ in language code
     (e.g. lead_alert is en_US while thank_you_message is en), so it travels with the name."""
     if not (settings.whatsapp_token and settings.whatsapp_phone_number_id and template):
@@ -94,9 +94,13 @@ async def send_template(to: str | None, template: str, params: list[str]) -> boo
         },
     }
     if params:
-        body["template"]["components"] = [
-            {"type": "body", "parameters": [{"type": "text", "text": p} for p in params]}
-        ]
+        # A template authored with {{name}} placeholders requires parameter_name on
+        # every parameter; one authored with {{1}} requires it to be absent.
+        if isinstance(params, dict):
+            parameters = [{"type": "text", "parameter_name": k, "text": v} for k, v in params.items()]
+        else:
+            parameters = [{"type": "text", "text": p} for p in params]
+        body["template"]["components"] = [{"type": "body", "parameters": parameters}]
 
     url = f"{GRAPH_BASE}/{settings.whatsapp_api_version}/{settings.whatsapp_phone_number_id}/messages"
     try:
@@ -120,14 +124,14 @@ async def send_template(to: str | None, template: str, params: list[str]) -> boo
 
 
 # --- Event wrappers -------------------------------------------------------
-# Parameter order must match the approved template exactly — a mismatched count
-# is rejected by Meta (error 132000). Templates in use today:
+# Parameters must match the approved template exactly — a mismatched count is
+# rejected by Meta (error 132000). Approved templates, all Utility:
 #
-#   lead_alert (en_US)        {{1}} Name  {{2}} Phone  {{3}} Email  {{4}} City  {{5}} Campaign
-#   thank_you_message (en)    {{1}} Name
-#
-# lead_alert's "City" and "Campaign" slots are reused to carry the event detail —
-# a stopgap until purpose-built utility templates are approved.
+#   booking_confirmed (en)        1 name, 2 ref, 3 check-in, 4 check-out, 5 guests, 6 amount
+#   booking_alert_internal (en)   1 ref, 2 name, 3 phone, 4 check-in, 5 check-out, 6 guests, 7 amount
+#   reservation_request_ack (en)  1 name, 2 date, 3 time, 4 guests
+#   cancellation_confirmed (en)   1 name, 2 ref, 3 check-in, 4 check-out
+#   enquiry_alert_internal (en)   NAMED: name, phone, email, details, message
 
 
 async def notify_room_booking(
@@ -140,8 +144,6 @@ async def notify_room_booking(
     total_guests: int,
     total_amount: str,
 ) -> None:
-    """Parked: WA_TPL_ROOM_* are intentionally blank, so both sends no-op. Room
-    confirmations stay email-only until a utility template is approved."""
     await send_template(guest_phone, settings.wa_tpl_room_guest, [
         clean(guest_name, 60), clean(booking_reference, 20),
         clean(check_in), clean(check_out), str(total_guests), clean(total_amount, 20),
@@ -162,21 +164,36 @@ async def notify_table_reservation(
     guests: int,
     special_requests: str | None,
 ) -> None:
-    await send_template(phone, settings.wa_tpl_table_guest, [clean(name, 60)])
-    await send_template(settings.whatsapp_internal_number, settings.wa_tpl_table_staff, [
-        clean(name, 60),
-        clean(phone, 20) or "Not provided",
-        clean(email, 100) or "Not provided",
-        f"Table for {guests} on {clean(reserve_date)} at {clean(reserve_time)}",
-        clean(f"Dining reservation. {special_requests}" if special_requests else "Dining reservation", 300),
+    await send_template(phone, settings.wa_tpl_table_guest, [
+        clean(name, 60), clean(reserve_date), clean(reserve_time), str(guests),
     ])
+    await send_template(settings.whatsapp_internal_number, settings.wa_tpl_table_staff, {
+        "name": clean(name, 60),
+        "phone": clean(phone, 20) or "Not provided",
+        "email": clean(email, 100) or "Not provided",
+        "details": f"Table for {guests} on {clean(reserve_date)} at {clean(reserve_time)}",
+        "message": clean(special_requests, 300) or "No special requests",
+    })
 
 
 async def notify_contact(*, name: str, phone: str | None, email: str, message: str) -> None:
-    await send_template(settings.whatsapp_internal_number, settings.wa_tpl_contact_staff, [
-        clean(name, 60),
-        clean(phone, 20) or "Not provided",
-        clean(email, 100) or "Not provided",
-        "Contact form",
-        clean(message, 600),
+    await send_template(settings.whatsapp_internal_number, settings.wa_tpl_contact_staff, {
+        "name": clean(name, 60),
+        "phone": clean(phone, 20) or "Not provided",
+        "email": clean(email, 100) or "Not provided",
+        "details": "Contact form enquiry",
+        "message": clean(message, 600),
+    })
+
+
+async def notify_cancellation(
+    *,
+    guest_phone: str | None,
+    guest_name: str,
+    booking_reference: str,
+    check_in: str,
+    check_out: str,
+) -> None:
+    await send_template(guest_phone, settings.wa_tpl_cancellation, [
+        clean(guest_name, 60), clean(booking_reference, 20), clean(check_in), clean(check_out),
     ])
